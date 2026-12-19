@@ -41,6 +41,9 @@ class AccountingEquationIT extends AbstractIntegrationTest {
     @Test
     void randomBalancedEntriesKeepEquationInDatabase() {
         periods.openYear(YEAR);
+        // The database is shared with other integration tests that leave earlier years unclosed:
+        // their result is already in the cumulative "current result" before this year starts.
+        BigDecimal priorUnclosedResult = reports.balanceSheet(YEAR, 1, 3).currentResult();
         List<JournalEntryRequest> generated = balancedEntries().sampleStream().limit(60).toList();
 
         generated.forEach(request -> entries.create(request, "propiedades@demo.ec"));
@@ -52,7 +55,7 @@ class AccountingEquationIT extends AbstractIntegrationTest {
         TrialBalanceReport trial = reports.trialBalance(YEAR, 1, 12);
         assertThat(trial.balanced()).isTrue();
         assertThat(reports.incomeStatement(YEAR, 1, 12, null, 3).netProfit())
-                .isEqualByComparingTo(reports.balanceSheet(YEAR, 12, 3).currentResult());
+                .isEqualByComparingTo(reports.balanceSheet(YEAR, 12, 3).currentResult().subtract(priorUnclosedResult));
     }
 
     private static Arbitrary<JournalEntryRequest> balancedEntries() {
