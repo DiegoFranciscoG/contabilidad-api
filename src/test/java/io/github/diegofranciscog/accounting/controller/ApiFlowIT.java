@@ -1,5 +1,6 @@
 package io.github.diegofranciscog.accounting.controller;
 
+import com.jayway.jsonpath.JsonPath;
 import io.github.diegofranciscog.accounting.AbstractIntegrationTest;
 import io.github.diegofranciscog.accounting.domain.UserRole;
 import io.github.diegofranciscog.accounting.security.JwtService;
@@ -16,6 +17,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -141,10 +143,16 @@ class ApiFlowIT extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, accountant))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.revenue").value(300.00));
-        mvc.perform(get("/api/v1/reports/ledger").param("account", "1010101").param("from", "2049-01-01")
+        // Other integration tests share the database and post earlier years to this account,
+        // so the opening balance depends on test order: check this period's movement instead.
+        MvcResult ledger = mvc.perform(get("/api/v1/reports/ledger").param("account", "1010101").param("from", "2049-01-01")
                         .param("to", "2049-03-31").header(HttpHeaders.AUTHORIZATION, accountant))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.closingBalance").value(300.00));
+                .andReturn();
+        String ledgerJson = ledger.getResponse().getContentAsString();
+        BigDecimal opening = new BigDecimal(JsonPath.read(ledgerJson, "$.openingBalance").toString());
+        BigDecimal closing = new BigDecimal(JsonPath.read(ledgerJson, "$.closingBalance").toString());
+        assertThat(closing.subtract(opening)).isEqualByComparingTo("300.00");
 
         mvc.perform(get("/api/v1/reports/journal").param("from", "2049-01-01").param("to", "2049-03-31")
                         .param("format", "XLSX").header(HttpHeaders.AUTHORIZATION, accountant))
